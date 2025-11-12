@@ -32,7 +32,9 @@ defmodule Gearbox.MixProject do
     [
       {:ex_doc, "~> 0.39.1", only: :dev},
       {:earmark, "~> 1.4", only: :dev},
-      {:ecto, "~> 3.13", optional: true}
+      {:ecto, "~> 3.13", optional: true},
+      {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
+      {:credo, "~> 1.7", only: [:dev, :test], runtime: false}
     ]
   end
 

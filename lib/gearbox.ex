@@ -59,7 +59,8 @@ defmodule Gearbox do
 
   ### Callbacks
 
-  - `field/0` - The field in your struct that holds the state.
+  - `get_state/1` - The getter function that takes a struct and returns the current state.
+  - `set_state/2` - The setter function that takes a struct and a new state, and returns an updated struct.
   - `states/0` - A list of all possible states.
   - `initial_state/0` - The initial state of the machine.
   - `transitions/0` - A map of allowed transitions. `*` wildcard is allowed to indicate any states.
@@ -74,7 +75,8 @@ defmodule Gearbox do
       defmodule Gearbox.OrderMachine do
         @behaviour Gearbox.Machine
 
-        def field, do: :status
+        def get_state(struct), do: struct.status
+        def set_state(struct, new_state), do: Map.put(struct, :status, new_state)
         def states, do: ~w(pending_payment cancelled paid pending_collection refunded fulfilled)
         def initial_state, do: "pending_payment"
         def transitions do
@@ -102,8 +104,6 @@ defmodule Gearbox do
       |> Repo.insert!()
   """
 
-  @type state() :: atom | String.t()
-
   @wildcard "*"
 
   defmodule Machine do
@@ -113,10 +113,13 @@ defmodule Gearbox do
     State machine modules must implement this behaviour to be used with `Gearbox`.
     """
 
-    @type state() :: atom | String.t()
+    @type state() :: any
 
-    @doc "The field in the struct that holds the state."
-    @callback field() :: atom
+    @doc "The getter function that takes a struct and returns the current state."
+    @callback get_state(struct :: any) :: state()
+
+    @doc "The setter function that takes a struct and a new state, and returns an updated struct."
+    @callback set_state(struct :: any, new_state :: state()) :: any()
 
     @doc "The list of all possible states."
     @callback states() :: list(state())
@@ -163,7 +166,7 @@ defmodule Gearbox do
 
   Uses `Gearbox.transition/3` under the hood.
   """
-  @spec transition!(struct :: struct | map, machine :: module, next_state :: state()) ::
+  @spec transition!(struct :: struct | map, machine :: module, next_state :: Machine.state()) ::
           struct | map
   def transition!(struct, machine, next_state) do
     case transition(struct, machine, next_state) do
@@ -185,12 +188,12 @@ defmodule Gearbox do
 
   Returns an `{:ok, updated_struct_or_map}` or `{:error, message}` tuple.
   """
-  @spec transition(struct :: struct | map, machine :: module, next_state :: state()) ::
+  @spec transition(struct :: struct | map, machine :: module, next_state :: Machine.state()) ::
           {:ok, struct | map} | {:error, String.t()}
   def transition(struct, machine, next_state) do
     case validate_transition(struct, machine, next_state) do
       {:ok, nil} ->
-        struct = Map.put(struct, machine.field(), next_state)
+        struct = machine.set_state(struct, next_state)
         {:ok, struct}
 
       {:error, reason} ->
@@ -206,13 +209,16 @@ defmodule Gearbox do
     - `{:ok, nil}` if it can transition or,
     - `{:error, reason}` if transition cannot be made.
   """
-  @spec validate_transition(struct :: struct | map, machine :: module, next_state :: state()) ::
+  @spec validate_transition(
+          struct :: struct | map,
+          machine :: module,
+          next_state :: Machine.state()
+        ) ::
           {:ok, any} | {:error, String.t()}
   def validate_transition(struct, machine, next_state) do
-    field = machine.field()
     states = machine.states()
     initial_state = machine.initial_state()
-    current_state = Map.get(struct, field) || initial_state
+    current_state = machine.get_state(struct) || initial_state
     transitions = machine.transitions()
 
     with candidates <- Map.take(transitions, [current_state, @wildcard]),
@@ -223,7 +229,7 @@ defmodule Gearbox do
       {:ok, nil}
     else
       false ->
-        reason = "Cannot transition from `#{current_state}` to `#{next_state}`"
+        reason = "Cannot transition from `#{inspect(current_state)}` to `#{inspect(next_state)}`"
 
         {:error, reason}
 
@@ -240,16 +246,23 @@ defmodule Gearbox do
     end
   end
 
-  @spec get_possible_transitions(candidates :: map(), states :: list(state())) :: list()
+  @spec get_possible_transitions(candidates :: map(), states :: list(Machine.state())) :: list()
   defp get_possible_transitions(candidates, states) do
     Enum.reduce(candidates, [], fn {_k, destination}, acc ->
-      destination |> cast_destination(states) |> List.flatten(acc)
+      cast_destination(destination, states) ++ acc
     end)
   end
 
-  @spec cast_destination(dest :: list() | String.t() | atom(), states :: list(state())) :: list()
+  @spec cast_destination(dest :: any, states :: list(Machine.state())) :: list()
   defp cast_destination(@wildcard, states), do: states
-  defp cast_destination(dest, _states) when is_list(dest), do: dest
-  defp cast_destination(dest, _states) when is_binary(dest), do: [dest]
-  defp cast_destination(dest, _states) when is_atom(dest), do: [dest]
+
+  defp cast_destination(dest, states) when is_list(dest) do
+    if dest in states do
+      [dest]
+    else
+      dest
+    end
+  end
+
+  defp cast_destination(dest, _states), do: [dest]
 end
