@@ -11,6 +11,9 @@ if Code.ensure_loaded?(Ecto) do
     @doc """
     Creates a changeset based on the transition outcome of an Ecto struct.
 
+    Optionally takes an atom field key used for persisting the state in
+    an Ecto schema/changeset.
+
     Returns a tuple containing a changeset:
       - `{:ok, changeset}` with the transitioned field if the transition can be made
       - `{:error, error_changeset}` with an error populated if transition cannot be made.
@@ -18,21 +21,22 @@ if Code.ensure_loaded?(Ecto) do
     @spec transition_changeset(
             struct :: Ecto.Schema.t() | Ecto.Changeset.t(),
             machine :: module(),
-            next_state :: Gearbox.state()
+            next_state :: Gearbox.Machine.state(),
+            ecto_state_field :: atom()
           ) :: {:ok, Ecto.Changeset.t()} | {:error, Ecto.Changeset.t()}
-    def transition_changeset(struct, machine, next_state) do
+    def transition_changeset(struct, machine, next_state, ecto_state_field \\ :state) do
       validation_struct = maybe_apply_changeset_changes(struct)
 
       case validate_transition(validation_struct, machine, next_state) do
         {:ok, nil} ->
-          changeset = Ecto.Changeset.change(struct, %{machine.field() => next_state})
+          changeset = Ecto.Changeset.change(struct, %{ecto_state_field => next_state})
           {:ok, changeset}
 
         {:error, reason} ->
           error_changeset =
             struct
             |> Ecto.Changeset.change()
-            |> Ecto.Changeset.add_error(machine.field(), reason)
+            |> Ecto.Changeset.add_error(ecto_state_field, reason)
 
           {:error, error_changeset}
       end

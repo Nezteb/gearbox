@@ -18,7 +18,8 @@ defmodule GearboxTest.Ecto do
     defmodule GearboxMachine do
       @behaviour Gearbox.Machine
 
-      def field, do: :state
+      def get_state(struct), do: struct.state
+      def set_state(struct, new_state), do: Map.put(struct, :state, new_state)
       def states, do: ~w(neutral drive)
       def initial_state, do: "neutral"
       def transitions, do: %{"neutral" => ~w(drive)}
@@ -29,8 +30,6 @@ defmodule GearboxTest.Ecto do
 
     assert gear_changeset.valid?
     assert Ecto.Changeset.get_change(gear_changeset, :state) == "drive"
-  after
-    purge(GearboxMachine)
   end
 
   test "transition_changeset/3 should return an Ecto changeset with error when invalid transition" do
@@ -39,7 +38,8 @@ defmodule GearboxTest.Ecto do
     defmodule GearboxMachine do
       @behaviour Gearbox.Machine
 
-      def field, do: :state
+      def get_state(struct), do: struct.state
+      def set_state(struct, new_state), do: Map.put(struct, :state, new_state)
       def states, do: ~w(neutral drive parking)
       def initial_state, do: "neutral"
       def transitions, do: %{"neutral" => ~w(drive)}
@@ -52,8 +52,6 @@ defmodule GearboxTest.Ecto do
     assert !err_changeset.valid?
     {msg, _addl} = err_changeset.errors[:state]
     assert msg =~ "Cannot transition from"
-  after
-    purge(GearboxMachine)
   end
 
   test "transition_changeset/3 should return an Ecto changeset with error when invalid transition (undefined input)" do
@@ -62,7 +60,8 @@ defmodule GearboxTest.Ecto do
     defmodule GearboxMachine do
       @behaviour Gearbox.Machine
 
-      def field, do: :state
+      def get_state(struct), do: struct.state
+      def set_state(struct, new_state), do: Map.put(struct, :state, new_state)
       def states, do: ~w(neutral drive)
       def initial_state, do: "neutral"
       def transitions, do: %{"neutral" => ~w(drive)}
@@ -75,8 +74,6 @@ defmodule GearboxTest.Ecto do
     assert Keyword.has_key?(err_changeset.errors, :state)
     {msg, _addl} = err_changeset.errors[:state]
     assert msg =~ "Cannot transition from"
-  after
-    purge(GearboxMachine)
   end
 
   test "transition_changeset/3 should return an Ecto changeset with error when invalid transition (undefined destination)" do
@@ -85,7 +82,8 @@ defmodule GearboxTest.Ecto do
     defmodule GearboxMachine do
       @behaviour Gearbox.Machine
 
-      def field, do: :state
+      def get_state(struct), do: struct.state
+      def set_state(struct, new_state), do: Map.put(struct, :state, new_state)
       def states, do: ~w(neutral drive)
       def initial_state, do: "neutral"
       def transitions, do: %{"neutral" => ~w(drive)}
@@ -98,8 +96,6 @@ defmodule GearboxTest.Ecto do
     assert Keyword.has_key?(err_changeset.errors, :state)
     {msg, _addl} = err_changeset.errors[:state]
     assert msg =~ "Cannot transition from"
-  after
-    purge(GearboxMachine)
   end
 
   test "transition_changeset/3 should return a valid Ecto changeset when passed another changeset" do
@@ -108,7 +104,8 @@ defmodule GearboxTest.Ecto do
     defmodule GearboxMachine do
       @behaviour Gearbox.Machine
 
-      def field, do: :state
+      def get_state(struct), do: struct.state
+      def set_state(struct, new_state), do: Map.put(struct, :state, new_state)
       def states, do: ~w(neutral drive next)
       def initial_state, do: "neutral"
 
@@ -127,12 +124,25 @@ defmodule GearboxTest.Ecto do
     assert gear_changeset.valid?
     assert Ecto.Changeset.get_change(gear_changeset, :state) == "next"
     assert Ecto.Changeset.get_change(gear_changeset, :name) == "Cybertruck"
-  after
-    purge(GearboxMachine)
   end
 
-  defp purge(module) do
-    :code.delete(module)
-    :code.purge(module)
+  test "transition_changeset/4 should return an Ecto changeset with changed state on custom field" do
+    gear = %GearSchema{status: "neutral"}
+
+    defmodule GearboxMachine do
+      @behaviour Gearbox.Machine
+
+      def get_state(struct), do: struct.status
+      def set_state(struct, new_state), do: Map.put(struct, :status, new_state)
+      def states, do: ~w(neutral drive)
+      def initial_state, do: "neutral"
+      def transitions, do: %{"neutral" => ~w(drive)}
+    end
+
+    assert {:ok, %Ecto.Changeset{} = gear_changeset} =
+             Gearbox.Ecto.transition_changeset(gear, GearboxMachine, "drive", :status)
+
+    assert gear_changeset.valid?
+    assert Ecto.Changeset.get_change(gear_changeset, :status) == "drive"
   end
 end
